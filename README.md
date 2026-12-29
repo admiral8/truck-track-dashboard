@@ -2,6 +2,8 @@
 
 **Real-Time Fleet Monitoring & Telemetry System**
 
+[日本語版 README](README.ja.md)
+
 A backend-focused fleet monitoring application built with **Python, FastAPI, PostgreSQL, Docker Compose, and Mapbox GL JS**.
 
 The project simulates telemetry data from **101 virtual trucks**, processes and stores vehicle information through a REST API, and visualizes the latest telemetry on an interactive dashboard.
@@ -12,8 +14,7 @@ The project simulates telemetry data from **101 virtual trucks**, processes and 
 
 Dashboard 2.0 is deployed to GitHub Pages.
 
-> **Note:** The frontend is publicly accessible, but live telemetry currently requires a locally running FastAPI backend at `http://127.0.0.1:8000`. Public backend deployment is planned.
-
+> **Note:** No installation is needed. When the API is not reachable, the dashboard switches to demo mode and shows 30 simulated trucks. Telemetry from the real backend requires FastAPI running locally at `http://127.0.0.1:8000`. Public backend deployment is planned.
 
 ## 📸 Screenshots
 
@@ -60,7 +61,9 @@ A separate JavaScript frontend communicates with the backend and visualizes truc
 - REST API developed with FastAPI
 - Telemetry ingestion through HTTP POST requests
 - PostgreSQL 16 database integration
-- Latest telemetry retrieval for multiple trucks
+- Fast latest-position queries using a separate `trucks_latest` table
+- Input validation with Pydantic
+- Trucks reported as `offline` after 5 minutes without data
 - Docker Compose multi-container architecture
 - Backend and database health checks
 - Environment-based configuration
@@ -73,7 +76,7 @@ A separate JavaScript frontend communicates with the backend and visualizes truc
 - Randomized speed and battery level
 - Vehicle status generation
 - Telemetry simulation cycles approximately every 3 seconds
-- Three supported statuses: `moving`, `idle`, and `low_battery`
+- Three simulated statuses: `moving`, `idle`, and `low_battery`
 
 ### Dashboard 2.0
 
@@ -85,6 +88,7 @@ A separate JavaScript frontend communicates with the backend and visualizes truc
 - Search by Truck ID
 - Filter by vehicle status
 - Automatic API polling every 3 seconds
+- Demo mode when the API is unavailable
 - Responsive layout
 
 ## 🛠 Tech Stack
@@ -110,7 +114,7 @@ A separate JavaScript frontend communicates with the backend and visualizes truc
                                v
                         FastAPI Backend
                                |
-                               | SQL INSERT
+                               | SQL INSERT / UPSERT
                                v
                           PostgreSQL
                                |
@@ -130,7 +134,7 @@ A separate JavaScript frontend communicates with the backend and visualizes truc
 
 1. The Python simulator generates telemetry data for virtual trucks.
 2. Each telemetry event is sent to FastAPI using `POST /api/v1/telemetry`.
-3. FastAPI validates and stores the event in PostgreSQL.
+3. FastAPI validates and stores the event in PostgreSQL: it is added to `telemetry_logs` and updates the truck's row in `trucks_latest`.
 4. The frontend requests the latest vehicle information through `GET /api/v1/trucks`.
 5. The dashboard updates truck markers and telemetry information.
 
@@ -149,6 +153,7 @@ truck-track-dashboard/
 ├── .gitignore
 ├── .env.example
 ├── README.md
+├── README.ja.md
 ├── frontend/
 │   ├── index.html
 │   ├── app.js
@@ -161,10 +166,12 @@ truck-track-dashboard/
 ├── .github/
 │   └── workflows/
 └── screenshots/
-    ├── dashboard01.png
-    ├── dashboard01_trucks.png
+    ├── dashboard.png
+    ├── dashboard01_olb.png
     ├── dashboard01_statuses.png
-    └── dashboard01_olb.png
+    ├── dashboard02.png
+    ├── dashboard02z.png
+    └── dashboard_ja.jpg
 ```
 
 The `frontend/` directory contains the local dashboard. The `docs/` directory contains the GitHub Pages deployment version.
@@ -318,7 +325,12 @@ The dashboard uses this endpoint to update the map and fleet table.
 
 ## 🗄 Database
 
-PostgreSQL stores telemetry records in the `telemetry_logs` table.
+PostgreSQL uses two tables:
+
+- `telemetry_logs`: the full telemetry history
+- `trucks_latest`: one row per truck with its latest state, updated by UPSERT
+
+Reading the latest positions from `trucks_latest` instead of searching the full history reduced the SQL execution time from about 3.3 s to about 0.2 ms.
 
 Each record contains:
 
@@ -339,7 +351,7 @@ A Docker named volume preserves stored records across container restarts.
 - Local database settings are configured through environment variables.
 - `.env` is excluded from version control.
 - Secret API tokens must not be placed in frontend code.
-- Mapbox public access tokens are intended for client-side use.
+- Mapbox public access tokens are intended for client-side use. The token used for the public site is restricted by URL.
 - Production deployment requires secure credentials and appropriate API access controls.
 - The current public frontend is not yet a fully hosted production application.
 
@@ -375,7 +387,7 @@ A Docker named volume preserves stored records across container restarts.
 
 - [ ] Automated API tests with pytest
 - [ ] CI pipeline for backend tests
-- [ ] Database query optimization
+- [x] Database query optimization
 - [ ] Load testing
 - [ ] Structured logging
 - [ ] Performance monitoring
